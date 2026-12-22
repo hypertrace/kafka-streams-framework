@@ -84,7 +84,16 @@ class KafkaLiveEventListenerCallable<K, V> implements Callable<Void> {
         }
       } catch (InterruptException interruptedException) {
         log.warn("Received interrupt exception from kafka poll ", interruptedException);
-        kafkaConsumer.close();
+        // Kafka's InterruptException sets the thread's interrupt flag again. With it set, the close
+        // fails to close the fetcher: it logs "Failed to close fetcher" at ERROR, skips closing
+        // the fetch sessions on the broker and throws once the rest is closed. So clear the flag
+        // for the close and restore it after.
+        Thread.interrupted();
+        try {
+          kafkaConsumer.close();
+        } finally {
+          Thread.currentThread().interrupt();
+        }
         return null;
       } catch (Exception ex) {
         this.errorCounter.increment();
